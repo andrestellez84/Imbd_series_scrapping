@@ -254,9 +254,14 @@ def scrape_imdb(limit=250):
             progress = (i + 1) / total_items
             bar_len = 30
             filled_len = int(bar_len * progress)
-            bar = '█' * filled_len + '-' * (bar_len - filled_len)
+            bar = '#' * filled_len + '-' * (bar_len - filled_len)
             
-            sys.stdout.write(f"\r[{bar}] {i+1}/{total_items} Procesando: {title[:35]:<35}")
+            msg = f"\r[{bar}] {i+1}/{total_items} Procesando: {title[:35]:<35}"
+            try:
+                sys.stdout.write(msg)
+            except UnicodeEncodeError:
+                # Fallback to safe encoding replacement on Windows console
+                sys.stdout.write(msg.encode('ascii', errors='replace').decode('ascii'))
             sys.stdout.flush()
             
             episodes, duration_min, orig_title, release_year = get_series_details(page, s['url'])
