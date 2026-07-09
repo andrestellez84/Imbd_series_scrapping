@@ -5,8 +5,28 @@ from tabulate import tabulate
 
 import re
 
+def parse_vote_count(vote_str):
+    """Parses a vote count string like (2.6M) or (174K) into an integer."""
+    if not vote_str:
+        return 0
+    cleaned = vote_str.strip('() \xa0\n\t').replace(',', '')
+    if not cleaned:
+        return 0
+    cleaned = cleaned.upper()
+    try:
+        if cleaned.endswith('M'):
+            val = float(cleaned[:-1]) * 1000000
+            return int(val)
+        elif cleaned.endswith('K'):
+            val = float(cleaned[:-1]) * 1000
+            return int(val)
+        else:
+            return int(float(cleaned))
+    except ValueError:
+        return 0
+
 def get_series_links(page, url, max_items=None):
-    """Fetches the top TV series URLs and Titles from IMDb."""
+    """Fetches the top TV series URLs, Titles, Ratings, and Vote counts from IMDb."""
     print(f"Fetching list from {url}")
     for attempt in range(3):
         # Increased timeout to 60s for main page
@@ -69,7 +89,21 @@ def get_series_links(page, url, max_items=None):
             title_text = title_text.split('. ', 1)[1]
             
         full_url = f"https://www.imdb.com{href.split('?')[0]}"
-        results.append({"title": title_text, "url": full_url})
+        
+        # Extract Rating and Vote Count
+        rating_el = item.locator('span.ipc-rating-star--rating')
+        rating_val = float(rating_el.text_content().strip()) if rating_el.count() else 0.0
+        
+        votes_el = item.locator('span.ipc-rating-star--voteCount')
+        votes_text = votes_el.text_content().strip() if votes_el.count() else ""
+        votes_val = parse_vote_count(votes_text)
+        
+        results.append({
+            "title": title_text,
+            "url": full_url,
+            "rating": rating_val,
+            "votes": votes_val
+        })
         
         if max_items and len(results) >= max_items:
             break
@@ -239,6 +273,8 @@ def scrape_imdb(limit=250):
             data.append({
                 "Título": final_title,
                 "Año de emisión": release_year,
+                "Calificación": s['rating'],
+                "Cantidad de Votos": s['votes'],
                 "Cantidad de Episodios": episodes,
                 "Duración de Episodio (min)": duration_min,
                 "Duración Total (min)": total_duration

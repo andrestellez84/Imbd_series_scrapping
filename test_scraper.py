@@ -31,6 +31,8 @@ def test_get_series_links(browser_page):
     assert len(links) == 2
     assert "title" in links[0]
     assert "url" in links[0]
+    assert "rating" in links[0]
+    assert "votes" in links[0]
     assert "imdb.com/title/" in links[0]["url"]
 
 def test_get_series_details_planeta_tierra(browser_page):
