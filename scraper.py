@@ -273,6 +273,9 @@ def scrape_imdb(limit=250):
                 episodes, duration_min, orig_title, release_year = get_series_details(page, s['url'])
             
             final_title = orig_title if orig_title else s['title']
+            # Clean semicolons to prevent CSV column shifts in regional Excel configurations
+            final_title = final_title.replace(';', ':')
+            
             total_duration = episodes * duration_min
             
             data.append({
@@ -289,17 +292,49 @@ def scrape_imdb(limit=250):
         browser.close()
         
     df = pd.DataFrame(data)
-    # Sort dataframe by Duración Total, then Año de emisión, then Duración de Episodio, then Título
-    df = df.sort_values(
-        by=["Duración Total (min)", "Año de emisión", "Duración de Episodio (min)", "Título"],
-        ascending=[True, True, True, True]
-    )
+    
+    # Excel-like math operations:
+    # a. Calif_pond = SUMA.PRODUCTO(C:C, D:D)/SUMA(D:D)
+    calif_pond = (df['Calificación'] * df['Cantidad de Votos']).sum() / df['Cantidad de Votos'].sum()
+    
+    # b. calif_max = MAX(C:C)
+    calif_max = df['Calificación'].max()
+    
+    # c. norm_calif = 100 * (C - Calif_pond) / (calif_max - Calif_pond)
+    df['norm_calif'] = 100 * (df['Calificación'] - calif_pond) / (calif_max - calif_pond)
+    
+    # d. Final_calif = norm_calif * D
+    df['Final_calif'] = df['norm_calif'] * df['Cantidad de Votos']
+    
+    # e. Ranking Calificaciones (1 la mejor, 250 la peor)
+    df['Ranking Calificaciones'] = df['Final_calif'].rank(ascending=False, method='min').astype(int)
+    
+    # f. Ranking Duraciones (1 la más corta, 250 la más larga)
+    df['Ranking Duraciones'] = df['Duración Total (min)'].rank(ascending=True, method='min').astype(int)
+    
+    # g. Ranking Final (promedio de los dos anteriores)
+    df['Ranking Final'] = (df['Ranking Calificaciones'] + df['Ranking Duraciones']) / 2
+    
+    # Organizar de forma ascendente por Ranking Final
+    df = df.sort_values(by="Ranking Final", ascending=True)
+    
+    # h. Seleccionar y ordenar las columnas requeridas
+    columns_to_keep = [
+        "Ranking Final",
+        "Título",
+        "Año de emisión",
+        "Calificación",
+        "Ranking Calificaciones",
+        "Duración Total (min)",
+        "Ranking Duraciones"
+    ]
+    df = df[columns_to_keep]
     
     df.to_csv("imdb_top_tv_all.csv", index=False)
     print("\nResultados guardados en imdb_top_tv_all.csv")
     
     # Print a preview
-    print("\nTop 5 (Menor duración total):")
+    print("\nTop 5 (Mejor Ranking Final):")
     print(tabulate(df.head(5), headers='keys', tablefmt='psql', showindex=False))
     
     return df
